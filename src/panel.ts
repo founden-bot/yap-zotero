@@ -1,12 +1,13 @@
 import {
   getPlansUrl,
   hasActivePro,
+  isFreeTrial,
   refreshAccount,
   sendSignInCode,
   verifySignInCode,
-} from "./shared/account";
-import { decodeAudioToMono16k, startMicRecording, type MicRecordingSession } from "./shared/audio";
-import { LocalSpeechEngine, type BinaryCacheAdapter, type SpeechProgress } from "./shared/speech-engine";
+} from "../../siyuan/src/account";
+import { decodeAudioToMono16k, startMicRecording, type MicRecordingSession } from "../../siyuan/src/audio";
+import { LocalSpeechEngine, type BinaryCacheAdapter, type SpeechProgress } from "../../siyuan/src/speech-engine";
 import {
   extractWorkspaceWords,
   formatTimestamp,
@@ -18,7 +19,7 @@ import {
   serializeCustomWordsLines,
   serializeTemplatesLines,
   writeMine,
-} from "./shared/text-processing";
+} from "../../siyuan/src/text-processing";
 import {
   COMMON_LANGUAGES,
   FREE_LIMITS,
@@ -29,7 +30,7 @@ import {
   type ModelTier,
   type SavedText,
   type YapAccount,
-} from "./shared/types";
+} from "../../siyuan/src/types";
 
 interface ZoteroBridge {
   mode?: "dictate" | "audio";
@@ -52,7 +53,7 @@ interface StoredState {
 const STORAGE_KEY = "yap-zotero-state-v1";
 const CACHE_NAME = "yap-zotero-runtime-v1";
 const CACHE_KEY = "https://yapapp.cc/dictation/vendor/ort/ort-wasm-simd-threaded.wasm";
-const ZOTERO_URL = "https://yapapp.cc/zotero?utm_source=zotero&utm_medium=plugin&utm_campaign=zotero-plugin";
+const ZOTERO_URL = "https://yapapp.cc/zotero?utm_source=zotero&utm_medium=plugin&utm_campaign=zotero-plugin&from=plugin#pro";
 
 function getBridge(): ZoteroBridge {
   const args = (window as unknown as { arguments?: unknown[] }).arguments;
@@ -188,6 +189,7 @@ function bootPanel(): void {
   const sendCodeBtn = document.getElementById("send-code-btn") as HTMLButtonElement;
   const verifyCodeBtn = document.getElementById("verify-code-btn") as HTMLButtonElement;
   const upgradeBtn = document.getElementById("upgrade-btn") as HTMLButtonElement;
+  const refreshBtn = document.getElementById("refresh-btn") as HTMLButtonElement;
   const signoutBtn = document.getElementById("signout-btn") as HTMLButtonElement;
 
   const isPro = () => hasActivePro(state.account);
@@ -216,14 +218,25 @@ function bootPanel(): void {
   const syncAccountUi = () => {
     if (state.account) {
       const proActive = isPro();
-      tierBadge.textContent = proActive ? "Yap Pro active" : "Free · On-device";
-      accountStatus.textContent = `Signed in as ${state.account.email} (${proActive ? "Pro active" : "Free plan"})`;
+      const freeTrial = isFreeTrial(state.account);
+      tierBadge.textContent = freeTrial
+        ? "Free trial · On-device"
+        : proActive
+          ? "Yap Pro active"
+          : "Free · On-device";
+      accountStatus.textContent = freeTrial
+        ? `Signed in as ${state.account.email} (7-day free trial active: 240-min audio and 1,000 custom words unlocked)`
+        : `Signed in as ${state.account.email} (${proActive ? "Pro active" : "Free plan"})`;
+      upgradeBtn.classList.toggle("primary", !proActive || freeTrial);
       signinRow.hidden = true;
+      refreshBtn.hidden = false;
       signoutBtn.hidden = false;
     } else {
       tierBadge.textContent = "Free · On-device";
       accountStatus.textContent = "Not signed in (no account required for local dictation).";
+      upgradeBtn.classList.add("primary");
       signinRow.hidden = false;
+      refreshBtn.hidden = true;
       signoutBtn.hidden = true;
     }
   };
@@ -345,13 +358,19 @@ function bootPanel(): void {
         lines.push(state.includeTimestamps ? `[${formatTimestamp(seg.startSec)}] ${cleaned}` : cleaned);
       }
       if (truncated) {
-        lines.push(`(Stopped at ${lim.audioMinutes} min free limit. Sign in with Yap Pro for up to 240 min locally.)`);
+        lines.push(
+          `(Stopped at ${lim.audioMinutes} min free limit. Upgrade at ${ZOTERO_URL} and sign in under Yap Pro below for up to ${PRO_LIMITS.audioMinutes} min locally.)`
+        );
       }
       if (!lines.length) {
         setStatus(`No speech detected in ${file.name}.`);
       } else {
         appendNoteText(`Transcript (${file.name}):\n` + lines.join("\n"));
-        setStatus(`Finished transcribing ${file.name} locally.`);
+        setStatus(
+          truncated
+            ? `Transcribed first ${lim.audioMinutes} min of ${file.name} (free limit). Click Get Yap Pro below for up to ${PRO_LIMITS.audioMinutes} min.`
+            : `Finished transcribing ${file.name} locally.`
+        );
       }
     } catch (err) {
       setStatus(`Audio error: ${err instanceof Error ? err.message : String(err)}`);
@@ -446,9 +465,29 @@ function bootPanel(): void {
   };
 
   upgradeBtn.onclick = async () => {
-    const url = await getPlansUrl(state.account, ZOTERO_URL);
+    const url = await getPlansUrl(state.account, ZOTERO_URL, undefined, "zotero");
     if (typeof bridge.openExternal === "function") bridge.openExternal(url);
     else window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  refreshBtn.onclick = async () => {
+    if (!state.account) return;
+    refreshBtn.disabled = true;
+    try {
+      const next = await refreshAccount(state.account);
+      state.account = next;
+      saveState(state);
+      syncAccountUi();
+      setStatus(
+        next && isPro()
+          ? `Licence refreshed: ${isFreeTrial(next) ? "7-day free trial active" : "Yap Pro active"}.`
+          : "Licence refreshed: no active Yap Pro plan yet."
+      );
+    } catch (err) {
+      setStatus(`Refresh error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      refreshBtn.disabled = false;
+    }
   };
 
   signoutBtn.onclick = () => {

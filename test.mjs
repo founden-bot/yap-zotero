@@ -10,7 +10,10 @@ const manifest = JSON.parse(fs.readFileSync(path.join(here, "manifest.json"), "u
 
 assert.equal(manifest.manifest_version, 2);
 assert.equal(manifest.applications.zotero.id, "yap-zotero@yapapp.cc");
-assert.equal(manifest.version, "1.0.0");
+assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
+const panelHtml = fs.readFileSync(path.join(here, "content/panel.html"), "utf8");
+assert.ok(panelHtml.includes('id="refresh-btn"'), "panel.html must include Refresh licence button");
+assert.ok(fs.existsSync(path.join(here, `yap-zotero-${manifest.version}.xpi`)), "Built .xpi must exist");
 
 // Simulate Zotero 7/8/9/10 bootstrap.js + yap-zotero.js lifecycle
 const appended = [];

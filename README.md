@@ -12,8 +12,8 @@ Offline voice dictation and local audio file transcription inside [Zotero](https
 
 ## Installation
 
-1. Download the latest `yap-zotero-1.0.0.xpi` from [Releases](https://github.com/founden-bot/yap-zotero/releases) or [yapapp.cc/zotero](https://yapapp.cc/zotero).
-2. In Zotero, open **Tools > Plugins** (or **Add-ons**), click the gear icon, choose **Install Plugin From File...**, and select `yap-zotero-1.0.0.xpi`.
+1. Download the latest `yap-zotero-1.0.1.xpi` from [Releases](https://github.com/founden-bot/yap-zotero/releases) or [yapapp.cc/zotero](https://yapapp.cc/zotero).
+2. In Zotero, open **Tools > Plugins** (or **Add-ons**), click the gear icon, choose **Install Plugin From File...**, and select `yap-zotero-1.0.1.xpi`.
 
 ## Free vs Yap Pro
 
@@ -26,7 +26,7 @@ Offline voice dictation and local audio file transcription inside [Zotero](https
 | Saved voice templates | Up to 3 | Up to 500 |
 | Native desktop & mobile apps | Separate trial | Included (macOS, Windows, iOS, Android) |
 
-Learn more at [yapapp.cc/zotero](https://yapapp.cc/zotero).
+Learn more or get Yap Pro at [yapapp.cc/zotero#pro](https://yapapp.cc/zotero#pro).
 
 ## License
 

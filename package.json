@@ -1,6 +1,6 @@
 {
   "name": "yap-zotero",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Offline voice dictation and local audio file transcription for Zotero 7-10 powered by on-device Whisper WebAssembly.",
   "scripts": {
     "build": "node build.mjs",
