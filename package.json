@@ -1,0 +1,16 @@
+{
+  "name": "yap-zotero",
+  "version": "1.0.0",
+  "description": "Offline voice dictation and local audio file transcription for Zotero 7-10 powered by on-device Whisper WebAssembly.",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test.mjs"
+  },
+  "license": "MIT",
+  "author": "Yap <hello@yapapp.cc>",
+  "homepage": "https://yapapp.cc/zotero",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/founden-bot/yap-zotero"
+  }
+}

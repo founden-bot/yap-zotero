@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Yap Voice Dictation for Zotero</title>
+  <link rel="stylesheet" href="panel.css" />
+</head>
+<body>
+  <main class="wrap">
+    <header class="head">
+      <div>
+        <h1>Yap Voice Dictation</h1>
+        <p id="target-paper" class="sub">Offline Whisper WebAssembly · Audio stays on this computer</p>
+      </div>
+      <span class="badge" id="tier-badge">Free · On-device</span>
+    </header>
+
+    <section class="controls" aria-label="Recognition settings">
+      <label class="field">
+        <span>Language</span>
+        <select id="lang-select"></select>
+      </label>
+      <label class="field">
+        <span>Whisper model</span>
+        <select id="model-select">
+          <option value="base">Base (~77 MB, higher accuracy)</option>
+          <option value="tiny">Tiny (~41 MB, faster)</option>
+        </select>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="timestamps-check" checked />
+        <span>[MM:SS] timestamps on audio files</span>
+      </label>
+    </section>
+
+    <section class="actions" aria-label="Dictation and transcription">
+      <button type="button" id="mic-btn" class="btn primary">Start live dictation</button>
+      <button type="button" id="cancel-btn" class="btn" hidden>Cancel</button>
+      <label class="btn" for="audio-input">Transcribe audio file (.m4a, .mp3, .wav)</label>
+      <input type="file" id="audio-input" accept=".m4a,.mp3,.wav,.ogg,.webm,.flac,.aac,.mp4,audio/*" hidden />
+    </section>
+
+    <p id="status-line" class="status" role="status" aria-live="polite">Ready. First dictation downloads Whisper once to local cache.</p>
+
+    <section class="editor">
+      <label class="field" for="note-text">
+        <span>Dictated research note (editable before saving to Zotero)</span>
+        <textarea id="note-text" rows="10" placeholder="Your spoken words or audio file transcript appear here..."></textarea>
+      </label>
+      <div class="editor-actions">
+        <button type="button" id="save-note-btn" class="btn primary">Save as Zotero note</button>
+        <button type="button" id="copy-btn" class="btn">Copy text</button>
+        <button type="button" id="clear-btn" class="btn">Clear</button>
+      </div>
+    </section>
+
+    <details class="panel-box">
+      <summary>Custom words &amp; voice templates</summary>
+      <div class="stack">
+        <label class="field" for="words-input">
+          <span id="words-label">Custom words (one per line: Word = misheard1, misheard2)</span>
+          <textarea id="words-input" rows="3" placeholder="Zotero = so tarot, zero&#10;Parakeet = para keet"></textarea>
+        </label>
+        <label class="field" for="templates-input">
+          <span id="templates-label">Voice templates (trigger phrase =&gt; expanded text)</span>
+          <textarea id="templates-input" rows="2" placeholder="paper summary =&gt; Main claim:\nMethods:\nLimitations:"></textarea>
+        </label>
+        <button type="button" id="save-vocab-btn" class="btn">Save vocabulary</button>
+      </div>
+    </details>
+
+    <details class="panel-box">
+      <summary>Yap Pro (optional)</summary>
+      <div class="stack">
+        <p class="sub" id="pro-desc">
+          Free includes unlimited live dictation, 10-minute audio files, 5 custom words, and 3 templates.
+          Yap Pro unlocks 1,000 custom words, 500 templates, 240-minute local audio files, plus Yap native desktop and mobile apps.
+        </p>
+        <div id="account-status" class="sub"></div>
+        <div class="row" id="signin-row">
+          <input type="email" id="email-input" placeholder="you@example.com" />
+          <button type="button" id="send-code-btn" class="btn">Send 6-digit code</button>
+          <input type="text" id="code-input" placeholder="6-digit code" maxlength="12" />
+          <button type="button" id="verify-code-btn" class="btn">Verify</button>
+        </div>
+        <div class="row">
+          <button type="button" id="upgrade-btn" class="btn">Get Yap Pro / Desktop app</button>
+          <button type="button" id="signout-btn" class="btn" hidden>Sign out</button>
+        </div>
+      </div>
+    </details>
+  </main>
+  <script src="panel.js"></script>
+</body>
+</html>

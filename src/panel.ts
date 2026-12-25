@@ -1,0 +1,483 @@
+import {
+  getPlansUrl,
+  hasActivePro,
+  refreshAccount,
+  sendSignInCode,
+  verifySignInCode,
+} from "./shared/account";
+import { decodeAudioToMono16k, startMicRecording, type MicRecordingSession } from "./shared/audio";
+import { LocalSpeechEngine, type BinaryCacheAdapter, type SpeechProgress } from "./shared/speech-engine";
+import {
+  extractWorkspaceWords,
+  formatTimestamp,
+  normalizeTexts,
+  normalizeWords,
+  parseCustomWordsLines,
+  parseTemplatesLines,
+  polish,
+  serializeCustomWordsLines,
+  serializeTemplatesLines,
+  writeMine,
+} from "./shared/text-processing";
+import {
+  COMMON_LANGUAGES,
+  FREE_LIMITS,
+  ORT_WASM,
+  PRO_LIMITS,
+  SPEECH_MODELS,
+  type CustomWord,
+  type ModelTier,
+  type SavedText,
+  type YapAccount,
+} from "./shared/types";
+
+interface ZoteroBridge {
+  mode?: "dictate" | "audio";
+  version?: string;
+  itemTitle?: string;
+  vocabulary?: string[];
+  saveNote?: (htmlBody: string) => Promise<number | string>;
+  openExternal?: (url: string) => void;
+}
+
+interface StoredState {
+  language: string;
+  modelTier: ModelTier;
+  includeTimestamps: boolean;
+  customWords: CustomWord[];
+  savedTexts: SavedText[];
+  account: YapAccount | null;
+}
+
+const STORAGE_KEY = "yap-zotero-state-v1";
+const CACHE_NAME = "yap-zotero-runtime-v1";
+const CACHE_KEY = "https://yapapp.cc/dictation/vendor/ort/ort-wasm-simd-threaded.wasm";
+const ZOTERO_URL = "https://yapapp.cc/zotero?utm_source=zotero&utm_medium=plugin&utm_campaign=zotero-plugin";
+
+function getBridge(): ZoteroBridge {
+  const args = (window as unknown as { arguments?: unknown[] }).arguments;
+  if (Array.isArray(args) && args[0] && typeof args[0] === "object") {
+    return args[0] as ZoteroBridge;
+  }
+  const injected = (window as unknown as { __YAP_ZOTERO_BRIDGE__?: ZoteroBridge }).__YAP_ZOTERO_BRIDGE__;
+  return injected ?? {};
+}
+
+function escapeHtml(text: string): string {
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+export function noteTextToZoteroHtml(text: string, itemTitle?: string): string {
+  const paragraphs = String(text ?? "")
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const lines: string[] = ['<div data-schema-version="9">'];
+  if (itemTitle) {
+    lines.push(`<h2>Voice note: ${escapeHtml(itemTitle)}</h2>`);
+  }
+  for (const para of paragraphs) {
+    lines.push(`<p>${escapeHtml(para).replace(/\n/g, "<br/>")}</p>`);
+  }
+  lines.push("</div>");
+  return lines.join("\n");
+}
+
+function createCacheAdapter(): BinaryCacheAdapter {
+  return {
+    async readCachedWasm(): Promise<ArrayBuffer | null> {
+      try {
+        if (typeof caches !== "undefined") {
+          const cache = await caches.open(CACHE_NAME);
+          const hit = await cache.match(CACHE_KEY);
+          if (hit) return await hit.arrayBuffer();
+        }
+      } catch {
+        // Ignore cache read error.
+      }
+      return null;
+    },
+    async writeCachedWasm(bytes: ArrayBuffer): Promise<void> {
+      try {
+        if (typeof caches !== "undefined") {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(
+            CACHE_KEY,
+            new Response(bytes.slice(0), { headers: { "Content-Type": "application/wasm" } })
+          );
+        }
+      } catch {
+        // Ignore cache write error.
+      }
+    },
+    async downloadBinary(url: string): Promise<ArrayBuffer> {
+      const res = await fetch(url, { mode: "cors" });
+      if (!res.ok) throw new Error(`HTTP ${res.status} downloading speech runtime.`);
+      return await res.arrayBuffer();
+    },
+  };
+}
+
+function loadState(): StoredState {
+  const fallback: StoredState = {
+    language: "en",
+    modelTier: "base",
+    includeTimestamps: true,
+    customWords: [],
+    savedTexts: [],
+    account: null,
+  };
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<StoredState>;
+    return {
+      language: typeof parsed.language === "string" ? parsed.language : "en",
+      modelTier: parsed.modelTier === "tiny" ? "tiny" : "base",
+      includeTimestamps: parsed.includeTimestamps !== false,
+      customWords: normalizeWords(parsed.customWords),
+      savedTexts: normalizeTexts(parsed.savedTexts),
+      account: parsed.account ?? null,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
+function saveState(state: StoredState): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+function bootPanel(): void {
+  const bridge = getBridge();
+  const state = loadState();
+  const engine = new LocalSpeechEngine(createCacheAdapter());
+  const paperWords = extractWorkspaceWords(bridge.vocabulary ?? [], 60);
+
+  let recording: MicRecordingSession | null = null;
+  let busy = false;
+
+  const targetPaper = document.getElementById("target-paper") as HTMLElement;
+  const tierBadge = document.getElementById("tier-badge") as HTMLElement;
+  const langSelect = document.getElementById("lang-select") as HTMLSelectElement;
+  const modelSelect = document.getElementById("model-select") as HTMLSelectElement;
+  const timestampsCheck = document.getElementById("timestamps-check") as HTMLInputElement;
+  const micBtn = document.getElementById("mic-btn") as HTMLButtonElement;
+  const cancelBtn = document.getElementById("cancel-btn") as HTMLButtonElement;
+  const audioInput = document.getElementById("audio-input") as HTMLInputElement;
+  const statusLine = document.getElementById("status-line") as HTMLElement;
+  const noteText = document.getElementById("note-text") as HTMLTextAreaElement;
+  const saveNoteBtn = document.getElementById("save-note-btn") as HTMLButtonElement;
+  const copyBtn = document.getElementById("copy-btn") as HTMLButtonElement;
+  const clearBtn = document.getElementById("clear-btn") as HTMLButtonElement;
+  const wordsInput = document.getElementById("words-input") as HTMLTextAreaElement;
+  const templatesInput = document.getElementById("templates-input") as HTMLTextAreaElement;
+  const saveVocabBtn = document.getElementById("save-vocab-btn") as HTMLButtonElement;
+  const accountStatus = document.getElementById("account-status") as HTMLElement;
+  const signinRow = document.getElementById("signin-row") as HTMLElement;
+  const emailInput = document.getElementById("email-input") as HTMLInputElement;
+  const codeInput = document.getElementById("code-input") as HTMLInputElement;
+  const sendCodeBtn = document.getElementById("send-code-btn") as HTMLButtonElement;
+  const verifyCodeBtn = document.getElementById("verify-code-btn") as HTMLButtonElement;
+  const upgradeBtn = document.getElementById("upgrade-btn") as HTMLButtonElement;
+  const signoutBtn = document.getElementById("signout-btn") as HTMLButtonElement;
+
+  const isPro = () => hasActivePro(state.account);
+  const limits = () => (isPro() ? PRO_LIMITS : FREE_LIMITS);
+
+  const setStatus = (msg: string) => {
+    statusLine.textContent = msg;
+  };
+
+  if (bridge.itemTitle) {
+    targetPaper.textContent = `Target item: ${bridge.itemTitle} (${paperWords.length} paper terms loaded locally)`;
+  }
+
+  for (const lang of COMMON_LANGUAGES) {
+    const opt = document.createElement("option");
+    opt.value = lang.code;
+    opt.textContent = lang.label;
+    if (lang.code === state.language) opt.selected = true;
+    langSelect.appendChild(opt);
+  }
+  modelSelect.value = state.modelTier;
+  timestampsCheck.checked = state.includeTimestamps;
+  wordsInput.value = serializeCustomWordsLines(state.customWords);
+  templatesInput.value = serializeTemplatesLines(state.savedTexts);
+
+  const syncAccountUi = () => {
+    if (state.account) {
+      const proActive = isPro();
+      tierBadge.textContent = proActive ? "Yap Pro active" : "Free · On-device";
+      accountStatus.textContent = `Signed in as ${state.account.email} (${proActive ? "Pro active" : "Free plan"})`;
+      signinRow.hidden = true;
+      signoutBtn.hidden = false;
+    } else {
+      tierBadge.textContent = "Free · On-device";
+      accountStatus.textContent = "Not signed in (no account required for local dictation).";
+      signinRow.hidden = false;
+      signoutBtn.hidden = true;
+    }
+  };
+  syncAccountUi();
+
+  const applyPipeline = (raw: string, language: string): string => {
+    const cleaned = polish(raw, { language, removeFillers: true, autoPunctuate: true });
+    if (!cleaned) return "";
+    const lim = limits();
+    const words = normalizeWords([...state.customWords.slice(0, lim.words), ...paperWords]);
+    const texts = state.savedTexts.slice(0, lim.savedTexts);
+    return writeMine(cleaned, { words, texts });
+  };
+
+  const handleProgress = (p: SpeechProgress) => {
+    const tierSpec = SPEECH_MODELS[state.modelTier] ?? SPEECH_MODELS.base;
+    const approxMb = state.language === "en" ? tierSpec.english.approxMb : tierSpec.multilingual.approxMb;
+    if (p.stage === "wasm") setStatus("Downloading SHA-256-verified ONNX runtime (~14 MB, once)...");
+    else if (p.stage === "model" && !p.loadedBytes) setStatus(`Downloading local Whisper model (~${approxMb} MB, once)...`);
+    else if (p.stage === "warming") setStatus("Preparing on-device Whisper model...");
+    else if (p.stage === "transcribing" && p.chunkCount && p.chunkCount > 1) {
+      setStatus(`Transcribing chunk ${p.chunkIndex ?? 1} of ${p.chunkCount} locally...`);
+    }
+  };
+
+  const appendNoteText = (text: string) => {
+    const existing = noteText.value.trim();
+    noteText.value = existing ? `${existing}\n\n${text}` : text;
+  };
+
+  langSelect.onchange = () => {
+    state.language = langSelect.value;
+    saveState(state);
+  };
+  modelSelect.onchange = () => {
+    state.modelTier = modelSelect.value === "tiny" ? "tiny" : "base";
+    saveState(state);
+  };
+  timestampsCheck.onchange = () => {
+    state.includeTimestamps = timestampsCheck.checked;
+    saveState(state);
+  };
+
+  micBtn.onclick = async () => {
+    if (recording) {
+      const session = recording;
+      recording = null;
+      busy = true;
+      micBtn.classList.remove("recording");
+      micBtn.textContent = "Transcribing...";
+      micBtn.disabled = true;
+      cancelBtn.hidden = true;
+      try {
+        const pcm = await session.stop();
+        if (!pcm.length) {
+          setStatus("No speech heard.");
+        } else {
+          setStatus("Transcribing locally...");
+          const res = await engine.transcribe(pcm, state.language, state.modelTier, handleProgress);
+          const text = applyPipeline(res.text, res.language || state.language);
+          if (text) {
+            appendNoteText(text);
+            setStatus("Dictated text added. Click Save as Zotero note when ready.");
+          } else {
+            setStatus("No speech heard.");
+          }
+        }
+      } catch (err) {
+        setStatus(`Error: ${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        busy = false;
+        micBtn.disabled = false;
+        micBtn.textContent = "Start live dictation";
+      }
+      return;
+    }
+    if (busy) return;
+    try {
+      recording = await startMicRecording();
+      micBtn.classList.add("recording");
+      micBtn.textContent = "Stop and transcribe";
+      cancelBtn.hidden = false;
+      setStatus("Listening locally... speak now, then click Stop and transcribe.");
+    } catch (err) {
+      setStatus(`Microphone error: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  cancelBtn.onclick = () => {
+    if (!recording) return;
+    recording.cancel();
+    recording = null;
+    micBtn.classList.remove("recording");
+    micBtn.textContent = "Start live dictation";
+    cancelBtn.hidden = true;
+    setStatus("Dictation cancelled.");
+  };
+
+  const transcribeFile = async (file: File) => {
+    if (busy || recording) return;
+    busy = true;
+    micBtn.disabled = true;
+    try {
+      setStatus(`Reading ${file.name} locally...`);
+      const bytes = await file.arrayBuffer();
+      const pcm = await decodeAudioToMono16k(bytes);
+      const lim = limits();
+      const { segments, language, truncated } = await engine.transcribeInSegments(
+        pcm,
+        state.language,
+        state.modelTier,
+        lim.audioMinutes * 60,
+        handleProgress
+      );
+      const lines: string[] = [];
+      for (const seg of segments) {
+        const cleaned = applyPipeline(seg.text, language || state.language);
+        if (!cleaned) continue;
+        lines.push(state.includeTimestamps ? `[${formatTimestamp(seg.startSec)}] ${cleaned}` : cleaned);
+      }
+      if (truncated) {
+        lines.push(`(Stopped at ${lim.audioMinutes} min free limit. Sign in with Yap Pro for up to 240 min locally.)`);
+      }
+      if (!lines.length) {
+        setStatus(`No speech detected in ${file.name}.`);
+      } else {
+        appendNoteText(`Transcript (${file.name}):\n` + lines.join("\n"));
+        setStatus(`Finished transcribing ${file.name} locally.`);
+      }
+    } catch (err) {
+      setStatus(`Audio error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      busy = false;
+      micBtn.disabled = false;
+      audioInput.value = "";
+    }
+  };
+
+  audioInput.onchange = () => {
+    const file = audioInput.files?.[0];
+    if (file) void transcribeFile(file);
+  };
+
+  // Expose helper for automated E2E verification.
+  (window as unknown as { __yapZoteroTranscribeFile?: (f: File) => Promise<void> }).__yapZoteroTranscribeFile =
+    transcribeFile;
+
+  saveNoteBtn.onclick = async () => {
+    const raw = noteText.value.trim();
+    if (!raw) {
+      setStatus("Nothing to save yet. Dictate or transcribe audio first.");
+      return;
+    }
+    const html = noteTextToZoteroHtml(raw, bridge.itemTitle);
+    if (typeof bridge.saveNote === "function") {
+      saveNoteBtn.disabled = true;
+      try {
+        const id = await bridge.saveNote(html);
+        setStatus(`Saved Zotero note (ID ${id}).`);
+      } catch (err) {
+        setStatus(`Could not save note: ${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        saveNoteBtn.disabled = false;
+      }
+    } else {
+      await navigator.clipboard?.writeText(raw).catch(() => {});
+      setStatus("Copied note text to clipboard (open inside Zotero to save directly).");
+    }
+  };
+
+  copyBtn.onclick = async () => {
+    const raw = noteText.value.trim();
+    if (!raw) return;
+    await navigator.clipboard?.writeText(raw).catch(() => {});
+    setStatus("Copied to clipboard.");
+  };
+
+  clearBtn.onclick = () => {
+    noteText.value = "";
+    setStatus("Cleared.");
+  };
+
+  saveVocabBtn.onclick = () => {
+    state.customWords = parseCustomWordsLines(wordsInput.value);
+    state.savedTexts = parseTemplatesLines(templatesInput.value);
+    saveState(state);
+    setStatus(`Saved ${state.customWords.length} custom words and ${state.savedTexts.length} voice templates.`);
+  };
+
+  sendCodeBtn.onclick = async () => {
+    const email = emailInput.value.trim();
+    if (!email) return;
+    sendCodeBtn.disabled = true;
+    try {
+      await sendSignInCode(email);
+      setStatus(`Sign-in code sent to ${email}.`);
+    } catch (err) {
+      setStatus(`Sign-in error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      sendCodeBtn.disabled = false;
+    }
+  };
+
+  verifyCodeBtn.onclick = async () => {
+    const email = emailInput.value.trim();
+    const code = codeInput.value.trim();
+    if (!email || !code) return;
+    verifyCodeBtn.disabled = true;
+    try {
+      const { account } = await verifySignInCode(email, code);
+      state.account = account;
+      saveState(state);
+      syncAccountUi();
+      setStatus(`Signed in as ${account.email}.`);
+    } catch (err) {
+      setStatus(`Verification error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      verifyCodeBtn.disabled = false;
+    }
+  };
+
+  upgradeBtn.onclick = async () => {
+    const url = await getPlansUrl(state.account, ZOTERO_URL);
+    if (typeof bridge.openExternal === "function") bridge.openExternal(url);
+    else window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  signoutBtn.onclick = () => {
+    state.account = null;
+    saveState(state);
+    syncAccountUi();
+    setStatus("Signed out.");
+  };
+
+  if (state.account && Date.now() >= state.account.checkAgainAt) {
+    void refreshAccount(state.account).then((next) => {
+      if (next !== state.account) {
+        state.account = next;
+        saveState(state);
+        syncAccountUi();
+      }
+    });
+  }
+
+  window.addEventListener("beforeunload", () => {
+    if (recording) recording.cancel();
+    engine.dispose();
+  });
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootPanel);
+  } else {
+    bootPanel();
+  }
+}
