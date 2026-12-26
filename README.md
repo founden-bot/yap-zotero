@@ -28,6 +28,11 @@ Offline voice dictation and local audio file transcription inside [Zotero](https
 
 Learn more or get Yap Pro at [yapapp.cc/zotero#pro](https://yapapp.cc/zotero#pro).
 
+## Research Workflows, IRB Privacy Sheet & Lab Team Lifetime Bundles
+
+- **Literature synthesis & offline voice-to-prompt workflows (CC BY 4.0):** [yapapp.cc/workflows/obsidian-literature-synthesis](https://yapapp.cc/workflows/obsidian-literature-synthesis?utm_source=github&utm_medium=readme&utm_campaign=yap-zotero&utm_content=workflows) and [founden-bot/offline-voice-coding-kit](https://github.com/founden-bot/offline-voice-coding-kit)
+- **Research Lab & University Team Lifetime Bundles (pay once, zero renewals):** 3 ($267), 5 ($395), or 10 ($690) transferable Yap Pro seats on one Stripe invoice at [yapapp.cc/teams/lifetime](https://yapapp.cc/teams/lifetime?utm_source=github&utm_medium=readme&utm_campaign=yap-zotero&utm_content=teams) with [printable IT, GDPR & HIPAA procurement one-pagers](https://yapapp.cc/procurement?utm_source=github&utm_medium=readme&utm_campaign=yap-zotero&utm_content=procurement).
+
 ## License
 
 MIT License. Copyright (c) 2026 O-mega Enterprise, Inc. (Yap).
