@@ -11,7 +11,7 @@ Speech to text for [Zotero](https://www.zotero.org/) notes, on your own computer
 
 ## Install
 
-1. Download `yap-zotero-1.0.2.xpi` from [Releases](https://github.com/founden-bot/yap-zotero/releases/latest) or [yapapp.cc/zotero](https://yapapp.cc/zotero). In Firefox, right-click the link and choose **Save Link As**, or Firefox tries to install it itself.
+1. Download `yap-zotero-1.0.3.xpi` from [Releases](https://github.com/founden-bot/yap-zotero/releases/latest) or [yapapp.cc/zotero](https://yapapp.cc/zotero). In Firefox, right-click the link and choose **Save Link As**, or Firefox tries to install it itself.
 2. In Zotero, open **Tools > Plugins**, click the gear, choose **Install Plugin From File...** and pick the file.
 
 From 1.0.2 on, Zotero installs newer versions by itself.

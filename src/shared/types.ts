@@ -14,6 +14,7 @@ export interface AccountLease {
   expiresAt: number;
   issuedAt?: number;
   until?: number;
+  offlineUntil?: number;
   email?: string;
   state?: string;
   plan?: string;

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Yap Voice Dictation for Zotero",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Speech to text for Zotero notes on your own computer: recorded interviews and lectures into notes under their paper, and dictation on Windows and Linux. Whisper, no API key, no upload.",
   "author": "Yap",
   "homepage_url": "https://yapapp.cc/zotero",

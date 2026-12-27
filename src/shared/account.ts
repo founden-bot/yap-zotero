@@ -50,11 +50,18 @@ export function hasActivePro(account: YapAccount | null | undefined, now = Date.
   const lease = account?.lease;
   if (!lease?.allowed) return false;
   if (now < lease.expiresAt) return true;
+  // How long Pro goes on without a connection: the site signs it, up to a year and never past the end of the plan.
+  if (typeof lease.offlineUntil === "number" && Number.isFinite(lease.offlineUntil)) return now < lease.offlineUntil;
+  // A sign-in from before the site signed it.
   if (typeof lease.until === "number" && Number.isFinite(lease.until)) {
     const offlineCeiling = (lease.issuedAt ?? 0) + OFFLINE_DAYS * 24 * HOUR;
     return now < Math.min(lease.until, offlineCeiling);
   }
   return false;
+}
+
+export function isFreeTrial(account: YapAccount | null | undefined, now = Date.now()): boolean {
+  return hasActivePro(account, now) && account?.lease?.state === "free";
 }
 
 export async function sha256Hex(data: ArrayBuffer | Uint8Array): Promise<string> {
@@ -151,11 +158,13 @@ export async function refreshAccount(
 export async function getPlansUrl(
   account: YapAccount | null,
   fallbackUrl: string,
-  post: HttpPostFn = fetchJsonPost
+  post: HttpPostFn = fetchJsonPost,
+  plugin?: "obsidian" | "logseq" | "siyuan" | "zotero"
 ): Promise<string> {
   if (!account) return fallbackUrl;
   try {
-    const res = await post(`${YAP_SITE}/api/desktop/link`, { action: "trial" }, account.token);
+    const body = plugin ? { action: "plugin_pro", plugin } : { action: "trial" };
+    const res = await post(`${YAP_SITE}/api/desktop/link`, body, account.token);
     const url = typeof res.json.url === "string" ? res.json.url : "";
     if (url && new URL(url).origin === YAP_SITE) return url;
     return fallbackUrl;
