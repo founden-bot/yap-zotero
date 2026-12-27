@@ -46,7 +46,8 @@ var YapZotero = {
 
     const toolsMenu = doc.getElementById("menu_ToolsPopup");
     if (toolsMenu) {
-      toolsMenu.appendChild(
+      // Zotero for Mac cannot use the microphone: there the plugin turns recordings into notes.
+      if (!Zotero.isMac) toolsMenu.appendChild(
         createItem("yap-zotero-tools-dictate", "Yap: Offline Voice Dictation...", () => {
           this.openPanel(window, "dictate");
         })
@@ -61,9 +62,13 @@ var YapZotero = {
     const itemMenu = doc.getElementById("zotero-itemmenu");
     if (itemMenu) {
       itemMenu.appendChild(
-        createItem("yap-zotero-item-dictate", "Dictate Note with Yap (Offline)...", () => {
-          this.openPanel(window, "dictate");
-        })
+        createItem(
+          "yap-zotero-item-dictate",
+          Zotero.isMac ? "Transcribe a Recording into a Note with Yap..." : "Dictate Note with Yap (Offline)...",
+          () => {
+            this.openPanel(window, Zotero.isMac ? "audio" : "dictate");
+          }
+        )
       );
     }
   },
@@ -153,6 +158,9 @@ var YapZotero = {
       itemTitle: ctx.itemTitle,
       vocabulary: ctx.vocabulary,
       saveNote: async (htmlBody) => this.saveNoteToZotero(ctx, htmlBody),
+      canRecord: !Zotero.isMac,
+      loadState: () => String(Zotero.Prefs.get("extensions.yap-zotero.state", true) || ""),
+      saveState: (json) => Zotero.Prefs.set("extensions.yap-zotero.state", String(json), true),
       openExternal: (url) => {
         if (typeof Zotero !== "undefined" && typeof Zotero.launchURL === "function") {
           Zotero.launchURL(url);
@@ -162,7 +170,7 @@ var YapZotero = {
       },
     };
     window.openDialog(
-      this.rootURI + "content/panel.html",
+      "chrome://yap-zotero/content/panel.html",
       "yap-zotero-panel",
       "chrome,dialog=no,resizable=yes,centerscreen,width=700,height=680",
       bridge

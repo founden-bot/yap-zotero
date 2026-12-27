@@ -30,26 +30,34 @@ export function audioBufferToMono16k(buffer: AudioBuffer): Float32Array {
 
 /** Decodes any browser-supported audio container (wav, mp3, m4a, ogg, webm, flac) to 16 kHz mono PCM. */
 export async function decodeAudioToMono16k(arrayBuffer: ArrayBuffer): Promise<Float32Array> {
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtx) throw new Error("Audio decoding is not available in this environment.");
-  const ctx = new AudioCtx();
-  try {
-    const decoded = await ctx.decodeAudioData(arrayBuffer.slice(0));
-    return audioBufferToMono16k(decoded);
-  } finally {
-    await ctx.close().catch(() => {});
+  if (typeof OfflineAudioContext === "undefined") {
+    throw new Error("Audio decoding is not available in this environment.");
   }
+  // Decoding at the speech model's own rate keeps an hour of sound small and needs no loudspeaker.
+  const ctx = new OfflineAudioContext(1, 1, TARGET_SAMPLE_RATE);
+  let decoded: AudioBuffer;
+  try {
+    decoded = await ctx.decodeAudioData(arrayBuffer);
+  } catch {
+    throw new Error("This recording's format could not be read on this device.");
+  }
+  return audioBufferToMono16k(decoded);
+}
+
+export interface FinishedRecording {
+  pcm: Float32Array;
+  /** The sound as it was recorded, for keeping it in the vault. */
+  bytes: ArrayBuffer;
+  extension: string;
 }
 
 export interface MicRecordingSession {
-  stop: () => Promise<Float32Array>;
+  stop: () => Promise<FinishedRecording | null>;
   cancel: () => void;
   startedAt: number;
 }
 
-/** Starts microphone recording via MediaRecorder and returns PCM samples on stop(). */
+/** Starts microphone recording via MediaRecorder and returns the samples on stop(). */
 export async function startMicRecording(): Promise<MicRecordingSession> {
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error("Microphone access is not available on this device.");
@@ -110,24 +118,27 @@ export async function startMicRecording(): Promise<MicRecordingSession> {
         releaseTracks();
       }
     },
-    stop(): Promise<Float32Array> {
+    stop(): Promise<FinishedRecording | null> {
       return new Promise((resolve, reject) => {
         if (stopped) {
-          resolve(new Float32Array(0));
+          resolve(null);
           return;
         }
         stopped = true;
         recorder.onstop = async () => {
           releaseTracks();
           if (cancelled || !chunks.length) {
-            resolve(new Float32Array(0));
+            resolve(null);
             return;
           }
           try {
             const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
             const buffer = await blob.arrayBuffer();
-            const pcm = await decodeAudioToMono16k(buffer);
-            resolve(pcm);
+            const type = recorder.mimeType || "";
+            const extension = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
+            // Decoding empties the buffer it is given.
+            const bytes = buffer.slice(0);
+            resolve({ pcm: await decodeAudioToMono16k(buffer), bytes, extension });
           } catch (err) {
             reject(err instanceof Error ? err : new Error(String(err)));
           }
@@ -140,7 +151,7 @@ export async function startMicRecording(): Promise<MicRecordingSession> {
           if (recorder.state !== "inactive") recorder.stop();
           else {
             releaseTracks();
-            resolve(new Float32Array(0));
+            resolve(null);
           }
         } catch (err) {
           releaseTracks();

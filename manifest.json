@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Yap Voice Dictation for Zotero",
-  "version": "1.0.1",
-  "description": "Offline voice dictation and local audio file transcription for Zotero notes powered by on-device Whisper WebAssembly. Zero API key, 99 languages, paper-aware vocabulary.",
+  "version": "1.0.2",
+  "description": "Speech to text for Zotero notes on your own computer: recorded interviews and lectures into notes under their paper, and dictation on Windows and Linux. Whisper, no API key, no upload.",
   "author": "Yap",
   "homepage_url": "https://yapapp.cc/zotero",
   "icons": {
@@ -12,8 +12,9 @@
   "applications": {
     "zotero": {
       "id": "yap-zotero@yapapp.cc",
+      "update_url": "https://github.com/founden-bot/yap-zotero/releases/latest/download/update.json",
       "strict_min_version": "7.0",
-      "strict_max_version": "10.*"
+      "strict_max_version": "11.*"
     }
   }
 }

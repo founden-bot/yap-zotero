@@ -6,8 +6,8 @@ import {
   sendSignInCode,
   verifySignInCode,
 } from "../../siyuan/src/account";
-import { decodeAudioToMono16k, startMicRecording, type MicRecordingSession } from "../../siyuan/src/audio";
-import { LocalSpeechEngine, type BinaryCacheAdapter, type SpeechProgress } from "../../siyuan/src/speech-engine";
+import { decodeAudioToMono16k, startMicRecording, type MicRecordingSession } from "../../obsidian/src/audio";
+import { LocalSpeechEngine, type BinaryCacheAdapter, type SpeechProgress } from "../../obsidian/src/speech-engine";
 import {
   extractWorkspaceWords,
   formatTimestamp,
@@ -20,17 +20,8 @@ import {
   serializeTemplatesLines,
   writeMine,
 } from "../../siyuan/src/text-processing";
-import {
-  COMMON_LANGUAGES,
-  FREE_LIMITS,
-  ORT_WASM,
-  PRO_LIMITS,
-  SPEECH_MODELS,
-  type CustomWord,
-  type ModelTier,
-  type SavedText,
-  type YapAccount,
-} from "../../siyuan/src/types";
+import { COMMON_LANGUAGES, type CustomWord, type SavedText, type YapAccount } from "../../siyuan/src/types";
+import { FREE_LIMITS, PRO_LIMITS, SPEECH_MODELS, type ModelTier } from "../../obsidian/src/types";
 
 interface ZoteroBridge {
   mode?: "dictate" | "audio";
@@ -39,6 +30,11 @@ interface ZoteroBridge {
   vocabulary?: string[];
   saveNote?: (htmlBody: string) => Promise<number | string>;
   openExternal?: (url: string) => void;
+  /** Zotero's own preferences: a plugin window has no localStorage. */
+  loadState?: () => string;
+  saveState?: (json: string) => void;
+  /** Zotero for Mac carries no microphone text, without which macOS lets no app record: recordings only there. */
+  canRecord?: boolean;
 }
 
 interface StoredState {
@@ -50,10 +46,12 @@ interface StoredState {
   account: YapAccount | null;
 }
 
-const STORAGE_KEY = "yap-zotero-state-v1";
-const CACHE_NAME = "yap-zotero-runtime-v1";
-const CACHE_KEY = "https://yapapp.cc/dictation/vendor/ort/ort-wasm-simd-threaded.wasm";
+const RUNTIME_DB = "yap-zotero-runtime";
+const RUNTIME_STORE = "files";
+const PACKAGE = "chrome://yap-zotero/content/";
 const ZOTERO_URL = "https://yapapp.cc/zotero?utm_source=zotero&utm_medium=plugin&utm_campaign=zotero-plugin&from=plugin#pro";
+
+const MAC_APP_URL = "https://yapapp.cc/mac?utm_source=zotero&utm_medium=plugin&utm_campaign=zotero-plugin";
 
 function getBridge(): ZoteroBridge {
   const args = (window as unknown as { arguments?: unknown[] }).arguments;
@@ -88,32 +86,27 @@ export function noteTextToZoteroHtml(text: string, itemTitle?: string): string {
   return lines.join("\n");
 }
 
+function runtimeFiles<T>(mode: IDBTransactionMode, use: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open(RUNTIME_DB, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore(RUNTIME_STORE);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const req = use(open.result.transaction(RUNTIME_STORE, mode).objectStore(RUNTIME_STORE));
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    };
+  });
+}
+
 function createCacheAdapter(): BinaryCacheAdapter {
   return {
-    async readCachedWasm(): Promise<ArrayBuffer | null> {
-      try {
-        if (typeof caches !== "undefined") {
-          const cache = await caches.open(CACHE_NAME);
-          const hit = await cache.match(CACHE_KEY);
-          if (hit) return await hit.arrayBuffer();
-        }
-      } catch {
-        // Ignore cache read error.
-      }
-      return null;
+    async readCachedWasm(filename: string): Promise<ArrayBuffer | null> {
+      const kept = await runtimeFiles<ArrayBuffer | undefined>("readonly", (s) => s.get(filename)).catch(() => undefined);
+      return kept ?? null;
     },
-    async writeCachedWasm(bytes: ArrayBuffer): Promise<void> {
-      try {
-        if (typeof caches !== "undefined") {
-          const cache = await caches.open(CACHE_NAME);
-          await cache.put(
-            CACHE_KEY,
-            new Response(bytes.slice(0), { headers: { "Content-Type": "application/wasm" } })
-          );
-        }
-      } catch {
-        // Ignore cache write error.
-      }
+    async writeCachedWasm(filename: string, bytes: ArrayBuffer): Promise<void> {
+      await runtimeFiles("readwrite", (s) => s.put(bytes, filename));
     },
     async downloadBinary(url: string): Promise<ArrayBuffer> {
       const res = await fetch(url, { mode: "cors" });
@@ -133,7 +126,7 @@ function loadState(): StoredState {
     account: null,
   };
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = getBridge().loadState?.();
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<StoredState>;
     return {
@@ -151,16 +144,16 @@ function loadState(): StoredState {
 
 function saveState(state: StoredState): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    getBridge().saveState?.(JSON.stringify(state));
   } catch {
-    // Ignore storage quota errors.
+    // The panel keeps working with what it holds in memory.
   }
 }
 
 function bootPanel(): void {
   const bridge = getBridge();
   const state = loadState();
-  const engine = new LocalSpeechEngine(createCacheAdapter());
+  const engine = new LocalSpeechEngine(createCacheAdapter(), { worker: `${PACKAGE}worker.js`, loader: `${PACKAGE}runtime.js` });
   const paperWords = extractWorkspaceWords(bridge.vocabulary ?? [], 60);
 
   let recording: MicRecordingSession | null = null;
@@ -242,6 +235,14 @@ function bootPanel(): void {
   };
   syncAccountUi();
 
+  if (bridge.canRecord === false) {
+    micBtn.hidden = true;
+    (document.getElementById("audio-label") as HTMLElement).classList.add("primary");
+    (document.getElementById("mac-note") as HTMLElement).hidden = false;
+    (document.getElementById("mac-app-btn") as HTMLElement).onclick = () => bridge.openExternal?.(MAC_APP_URL);
+    setStatus("Ready. The first recording downloads the speech model once.");
+  }
+
   const applyPipeline = (raw: string, language: string): string => {
     const cleaned = polish(raw, { language, removeFillers: true, autoPunctuate: true });
     if (!cleaned) return "";
@@ -254,11 +255,11 @@ function bootPanel(): void {
   const handleProgress = (p: SpeechProgress) => {
     const tierSpec = SPEECH_MODELS[state.modelTier] ?? SPEECH_MODELS.base;
     const approxMb = state.language === "en" ? tierSpec.english.approxMb : tierSpec.multilingual.approxMb;
-    if (p.stage === "wasm") setStatus("Downloading SHA-256-verified ONNX runtime (~14 MB, once)...");
-    else if (p.stage === "model" && !p.loadedBytes) setStatus(`Downloading local Whisper model (~${approxMb} MB, once)...`);
-    else if (p.stage === "warming") setStatus("Preparing on-device Whisper model...");
+    if (p.stage === "wasm") setStatus("Downloading the speech runtime (14 MB, once)...");
+    else if (p.stage === "model" && !p.loadedBytes) setStatus(`Loading the speech model (a ${approxMb} MB download the first time)...`);
+    else if (p.stage === "warming") setStatus("Preparing the speech model...");
     else if (p.stage === "transcribing" && p.chunkCount && p.chunkCount > 1) {
-      setStatus(`Transcribing chunk ${p.chunkIndex ?? 1} of ${p.chunkCount} locally...`);
+      setStatus(`Writing down part ${p.chunkIndex ?? 1} of ${p.chunkCount}...`);
     }
   };
 
@@ -290,12 +291,12 @@ function bootPanel(): void {
       micBtn.disabled = true;
       cancelBtn.hidden = true;
       try {
-        const pcm = await session.stop();
-        if (!pcm.length) {
+        const recorded = await session.stop();
+        if (!recorded?.pcm.length) {
           setStatus("No speech heard.");
         } else {
           setStatus("Transcribing locally...");
-          const res = await engine.transcribe(pcm, state.language, state.modelTier, handleProgress);
+          const res = await engine.transcribe(recorded.pcm, state.language, state.modelTier, handleProgress);
           const text = applyPipeline(res.text, res.language || state.language);
           if (text) {
             appendNoteText(text);

@@ -11,7 +11,7 @@
     <header class="head">
       <div>
         <h1>Yap Voice Dictation</h1>
-        <p id="target-paper" class="sub">Offline Whisper WebAssembly · Audio stays on this computer</p>
+        <p id="target-paper" class="sub">Speech to text on this computer. No audio is uploaded.</p>
       </div>
       <span class="badge" id="tier-badge">Free · On-device</span>
     </header>
@@ -24,8 +24,8 @@
       <label class="field">
         <span>Whisper model</span>
         <select id="model-select">
-          <option value="base">Base (~77 MB, higher accuracy)</option>
-          <option value="tiny">Tiny (~41 MB, faster)</option>
+          <option value="base">Standard (77 MB)</option>
+          <option value="tiny">Small (41 MB, for older computers)</option>
         </select>
       </label>
       <label class="check">
@@ -37,11 +37,16 @@
     <section class="actions" aria-label="Dictation and transcription">
       <button type="button" id="mic-btn" class="btn primary">Start live dictation</button>
       <button type="button" id="cancel-btn" class="btn" hidden>Cancel</button>
-      <label class="btn" for="audio-input">Transcribe audio file (.m4a, .mp3, .wav)</label>
+      <label class="btn" id="audio-label" for="audio-input">Transcribe a recording (m4a, mp3, wav...)</label>
       <input type="file" id="audio-input" accept=".m4a,.mp3,.wav,.ogg,.webm,.flac,.aac,.mp4,audio/*" hidden />
     </section>
 
-    <p id="status-line" class="status" role="status" aria-live="polite">Ready. First dictation downloads Whisper once to local cache.</p>
+    <p id="mac-note" class="sub" hidden>
+      Zotero for Mac cannot use the microphone. To speak your notes, use the Yap app: it types into any Zotero note.
+      <button type="button" id="mac-app-btn" class="btn">Yap for Mac</button>
+    </p>
+
+    <p id="status-line" class="status" role="status" aria-live="polite">Ready. The first dictation downloads the speech model once.</p>
 
     <section class="editor">
       <label class="field" for="note-text">
@@ -74,8 +79,8 @@
       <summary>Yap Pro (optional)</summary>
       <div class="stack">
         <p class="sub" id="pro-desc">
-          Free includes unlimited live dictation, 10-minute audio files, 5 custom words, and 3 templates.
-          Yap Pro unlocks 1,000 custom words, 500 templates, 240-minute local audio files, plus Yap native desktop and mobile apps.
+          Free includes unlimited live dictation, recordings up to 60 minutes, 5 custom words, and 3 templates.
+          Yap Pro unlocks 1,000 custom words, 500 templates, recordings up to 4 hours, plus Yap native desktop and mobile apps.
         </p>
         <div id="account-status" class="sub"></div>
         <div class="row" id="signin-row">

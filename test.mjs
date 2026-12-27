@@ -66,14 +66,32 @@ class MockZoteroItem {
   async saveTx() { savedNotes.push(this); return 9001; }
 }
 
+const prefs = new Map();
+const chromeEntries = [];
 const sandbox = {
   Zotero: {
     debug() {},
     getMainWindows: () => [mockWin],
     Item: MockZoteroItem,
     launchURL() {},
+    isMac: false,
+    Prefs: { get: (k) => prefs.get(k), set: (k, v) => prefs.set(k, v) },
+  },
+  Components: {
+    classes: {
+      "@mozilla.org/addons/addon-manager-startup;1": {
+        getService: () => ({
+          registerChrome: (uri, entries) => {
+            chromeEntries.push(...entries);
+            return { destruct: () => chromeEntries.splice(0) };
+          },
+        }),
+      },
+    },
+    interfaces: { amIAddonManagerStartup: {} },
   },
   Services: {
+    io: { newURI: (u) => u },
     scriptloader: {
       loadSubScript(uri) {
         const file = uri.replace("chrome://yap/", "");
@@ -93,6 +111,12 @@ assert.equal(appended.length, 3, "Expected 2 Tools menu items + 1 Item context m
 const itemAction = appended.find(([where]) => where === "item")[1];
 itemAction.listeners.command();
 assert.ok(openedDialog, "Expected openDialog to be called");
+// A plugin page opens only from a registered chrome:// address, and settings live in Zotero's preferences.
+assert.deepEqual([...chromeEntries[0]], ["content", "yap-zotero", "content/"]);
+assert.equal(openedDialog.url, "chrome://yap-zotero/content/panel.html");
+assert.equal(openedDialog.bridge.canRecord, true);
+openedDialog.bridge.saveState('{"language":"nl"}');
+assert.equal(openedDialog.bridge.loadState(), '{"language":"nl"}');
 assert.equal(openedDialog.bridge.itemTitle, "Attention Is All You Need");
 assert.ok(openedDialog.bridge.vocabulary.includes("Vaswani"));
 assert.ok(openedDialog.bridge.vocabulary.includes("Transformers"));
@@ -105,5 +129,6 @@ assert.match(savedNotes[0].note, /Spoken research note\./);
 
 sandbox.shutdown();
 assert.equal(sandbox.YapZotero, undefined);
+assert.equal(chromeEntries.length, 0);
 
 console.log("All yap-zotero bootstrap, Zotero note API, and vocabulary tests passed.");

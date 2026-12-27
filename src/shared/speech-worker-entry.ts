@@ -20,6 +20,7 @@ interface WorkerRequest {
   audio?: Float32Array;
   wasmUrl?: string;
   mjsUrl?: string;
+  gpu?: boolean;
 }
 
 let loadedPipeline: AsrPipeline | null = null;
@@ -27,7 +28,7 @@ let loadedKey = "";
 let queue = Promise.resolve();
 
 async function ensureModel(req: WorkerRequest): Promise<AsrPipeline> {
-  const key = `${req.model}@${req.revision}`;
+  const key = `${req.model}@${req.revision}@${req.gpu ? "gpu" : "cpu"}`;
   if (loadedPipeline && loadedKey === key) return loadedPipeline;
   if (loadedPipeline) {
     try {
@@ -40,6 +41,9 @@ async function ensureModel(req: WorkerRequest): Promise<AsrPipeline> {
   }
 
   env.allowLocalModels = false;
+  // The library checks which files a model has without passing the pinned revision on: it asked the network for "main"
+  // at every start, so nothing worked offline. With the revision in the address itself it finds its own saved copy.
+  env.remotePathTemplate = `{model}/resolve/${req.revision}/`;
   env.useWasmCache = false;
   if (req.mjsUrl && req.wasmUrl) {
     env.backends.onnx.wasm.wasmPaths = {
@@ -55,8 +59,9 @@ async function ensureModel(req: WorkerRequest): Promise<AsrPipeline> {
   self.postMessage({ type: "status", stage: "model", loadedBytes: 0 });
   const loaded = await pipeline("automatic-speech-recognition", req.model, {
     revision: req.revision,
-    device: "wasm",
-    dtype: "q8",
+    ...(req.gpu
+      ? { device: "webgpu", dtype: { encoder_model: "q4f16", decoder_model_merged: "q4f16" } }
+      : { device: "wasm", dtype: "q8" }),
     progress_callback: (ev: PipelineProgressEvent) => {
       if (ev.status !== "progress" || !ev.file?.endsWith(".onnx")) return;
       if (typeof ev.loaded === "number" && Number.isFinite(ev.loaded)) files.set(ev.file, ev.loaded);
