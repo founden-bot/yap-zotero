@@ -53,3 +53,8 @@ MIT License. Copyright (c) 2026 O-mega Enterprise, Inc. (Yap).
 ## 2027 Privacy-Pro Workflow Kit (IRB, HIPAA & GDPR)
 - [Offline HIPAA & GDPR Interview Transcription Protocol](./workflow-kit/irb-gdpr-offline-dictation-protocol.md) (3-step setup + 30-second air-gap checklist)
 - [Clinical, Legal & Qualitative Research Custom Words Pack (JSON)](./workflow-kit/clinical-legal-research-custom-words-2027.json) (75+ domain terms for local `custom-words.json`)
+
+## Back-to-Work 2027 & Offline Transcription
+
+- **Back-to-Work 2027 Setup & Offers (Mac, Windows, iPhone, Android):** [yapapp.cc/back-to-work](https://yapapp.cc/back-to-work?utm_source=github&utm_medium=readme&utm_campaign=yap-zotero) ($49 first year, $99 one-time Lifetime, or free 14-day trial with 2 minutes free before creating an account)
+- **Free In-Browser Offline Audio Transcription (zero upload, speaker labels):** [yapapp.cc/offline-transcription](https://yapapp.cc/offline-transcription?utm_source=github&utm_medium=readme&utm_campaign=yap-zotero)
