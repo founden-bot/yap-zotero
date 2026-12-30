@@ -32,6 +32,12 @@ From 1.0.2 on, Zotero installs newer versions by itself.
 
 Nothing until your first dictation or recording. That one downloads the speech runtime (14 MB, checked by its SHA-256) from yapapp.cc or GitHub and one fixed version of the speech model (77 MB, or 41 MB for the small one) from Hugging Face, once. Zotero asks GitHub for newer versions of the plugin. If you sign in with Yap Pro, the plugin asks yapapp.cc whether your plan is running. Recordings, transcripts, words and paper details never leave your computer.
 
+
+## Yap Pro & Switching from Cloud Dictation
+
+- **Yap Pro (direct checkout, 10-day free trial):** [$49 first year ($6.90/month or $99 one-time Lifetime launch offer)](https://yapapp.cc/pricing?utm_source=zotero&utm_medium=plugin&utm_campaign=yap-zotero) unlocks extended Custom Words, 4-hour local audio transcription, and the native Mac, Windows, iPhone, and Android apps.
+- **Switching from Wispr Flow, Superwhisper, MacWhisper, or Dragon?** [Convert your existing word list to `custom-words.json` in your browser](https://yapapp.cc/switch?utm_source=zotero&utm_medium=plugin&utm_campaign=yap-zotero) (100% client-side, zero upload).
+
 ## License
 
 MIT License. Copyright (c) 2026 O-mega Enterprise, Inc. (Yap).
