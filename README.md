@@ -2,6 +2,10 @@
 
 Speech to text for [Zotero](https://www.zotero.org/) notes, on your own computer. Turn a recorded interview or lecture into a note under the paper it belongs to, or speak your reading notes (Windows and Linux). The speech recognition is Whisper and runs on your device: no API key, no account, and no audio is uploaded. Once the speech model is downloaded it works without a network.
 
+**Reviewing an unpublished paper?** If your Zotero library syncs, keep the review outside it. [Download the blank peer review worksheet](https://github.com/founden-bot/yap-zotero/releases/download/v1.0.3/peer-review.html) and open the HTML file in a browser. It saves the author report and confidential editor note as separate text files and can check each against its draft. Choose a folder that doesn’t sync. There’s no autosave.
+
+Try invented details first and follow the journal’s rules. Type for free or [set up desktop dictation on Mac or Windows](https://yapapp.cc/researchers?utm_source=zotero&utm_medium=readme&utm_campaign=peer-review#peer-review) before disconnecting. The desktop app keeps a local History. [See the Windows test with outgoing connections blocked](https://github.com/founden-bot/yap-checks/actions/runs/53109474328).
+
 ## What it does
 
 - **Recordings into notes:** right-click a paper (or use the **Tools** menu), pick an m4a, mp3, wav, ogg, webm, flac, aac or mp4 file, and save the transcript with its times as a note under that paper.
