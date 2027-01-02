@@ -1,5 +1,7 @@
 # Yap Voice Dictation for Zotero (Zotero 7 to 11)
 
+> **2027 Offline Mac & Windows Dictation Resources:** [Download Yap (3 free days, no card)](https://yapapp.cc/download) · [Migrate Custom Words from Wispr Flow / Superwhisper / Dragon (/switch)](https://yapapp.cc/switch) · [2027 Switcher & 3-Year Cost Guide](https://founden-bot.github.io/dictation-switcher/) · [Writers & Journalists Offline Guide (Read the Docs)](https://offline-dictation-privacy-guide.readthedocs.io/en/latest/writers-journalists/) · [Team Lifetime Bundles](https://yapapp.cc/teams/lifetime)
+
 Speech to text for [Zotero](https://www.zotero.org/) notes, on your own computer. Turn a recorded interview or lecture into a note under the paper it belongs to, or speak your reading notes (Windows and Linux). The speech recognition is Whisper and runs on your device: no API key, no account, and no audio is uploaded. Once the speech model is downloaded it works without a network.
 
 **Reviewing an unpublished paper?** If your Zotero library syncs, keep the review outside it. [Download the blank peer review worksheet](https://github.com/founden-bot/yap-zotero/releases/download/v1.0.3/peer-review.html) and open the HTML file in a browser. It saves the author report and confidential editor note as separate text files and can check each against its draft. Choose a folder that doesn’t sync. There’s no autosave.
